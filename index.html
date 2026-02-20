@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>المساعد الذكي - عبد الرحمن</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-color: #f0f4f8;
+            --container-bg: #ffffff;
+            --text-color: #333;
+            --header-bg: linear-gradient(135deg, #0066ff, #00ccff);
+            --user-msg-bg: #0066ff;
+            --user-text: white;
+            --ai-msg-bg: #f1f3f5;
+            --ai-text: #333;
+            --border-color: #e1e4e8;
+            --shadow: 0 15px 30px rgba(0,0,0,0.15);
+        }
+
+        /* ألوان الوضع الليلي */
+        body.dark-mode {
+            --bg-color: #1a1a1a;
+            --container-bg: #2d2d2d;
+            --text-color: #ffffff;
+            --header-bg: linear-gradient(135deg, #1e3c72, #2a5298);
+            --user-msg-bg: #3b82f6;
+            --ai-msg-bg: #404040;
+            --ai-text: #ffffff;
+            --border-color: #404040;
+            --shadow: 0 15px 30px rgba(0,0,0,0.5);
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg-color); display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; transition: 0.3s; }
+        
+        .chat-container { width: 450px; height: 750px; background: var(--container-bg); border-radius: 25px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-color); position: relative; transition: 0.3s; }
+        
+        .header { background: var(--header-bg); color: white; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header-title { font-weight: bold; font-size: 1.2em; }
+        .header-icons button { background: none; border: none; color: white; font-size: 1.2em; cursor: pointer; margin-right: 10px; transition: 0.2s; }
+        .header-icons button:hover { transform: scale(1.1); }
+
+        .chat-box { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; scroll-behavior: smooth; }
+        
+        .message { padding: 12px 18px; border-radius: 20px; max-width: 85%; line-height: 1.6; font-size: 15px; word-wrap: break-word; position: relative; }
+        .user-msg { background: var(--user-msg-bg); color: var(--user-text); align-self: flex-end; border-bottom-left-radius: 5px; }
+        .ai-msg { background: var(--ai-msg-bg); color: var(--ai-text); align-self: flex-start; border-bottom-right-radius: 5px; }
+        
+        .input-area { padding: 15px; border-top: 1px solid var(--border-color); display: flex; gap: 10px; background: var(--container-bg); align-items: center; }
+        input { flex: 1; padding: 14px 18px; border: 2px solid var(--border-color); border-radius: 30px; outline: none; background: var(--bg-color); color: var(--text-color); transition: 0.3s; }
+        input:focus { border-color: var(--user-msg-bg); }
+        
+        button.send-btn { padding: 12px 25px; background: var(--user-msg-bg); color: white; border: none; border-radius: 30px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        button.send-btn:hover { opacity: 0.9; transform: translateY(-2px); }
+        button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+        /* شريط التمرير */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-thumb { background: #ccc; border-radius: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+    </style>
+</head>
+<body class="">
+
+<div class="chat-container">
+    <div class="header">
+        <div class="header-title">المساعد الذكي</div>
+        <div class="header-icons">
+            <button onclick="toggleTheme()" title="تغيير الوضع"><i class="fas fa-moon" id="themeIcon"></i></button>
+            <button onclick="clearChat()" title="مسح المحادثة"><i class="fas fa-trash"></i></button>
+        </div>
+    </div>
+    
+    <div class="chat-box" id="chatBox">
+        <div class="message ai-msg">مرحباً! محادثاتك محفوظة هنا. يمكنك التبديل بين الوضع الليلي والنهاري من الأعلى. 🌙☀️</div>
+    </div>
+
+    <div class="input-area">
+        <input type="text" id="userInput" placeholder="اكتب رسالتك..." onkeypress="handleEnter(event)">
+        <button class="send-btn" id="sendBtn" onclick="sendMessage()">إرسال <i class="fas fa-paper-plane"></i></button>
+    </div>
+</div>
+
+<script>
+    // ==========================================
+    // مفتاحك موجود هنا جاهز 👇
+    // ==========================================
+    const API_KEY = "AIzaSyC91OLUkdBsoQjVUvtcUW0XigAYOAiP608"; 
+    // ==========================================
+
+    let currentModel = "gemini-pro"; 
+    const chatBox = document.getElementById('chatBox');
+    const userInput = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const themeIcon = document.getElementById('themeIcon');
+    let chatHistory = JSON.parse(localStorage.getItem('chatHistory')) || [];
+
+    // 1. عند تشغيل الصفحة: استرجاع المحادثات القديمة + تحديد الموديل + الوضع المفضل
+    window.onload = async function() {
+        // استرجاع الثيم المفضل
+        if (localStorage.getItem('theme') === 'dark') {
+            document.body.classList.add('dark-mode');
+            themeIcon.classList.replace('fa-moon', 'fa-sun');
+        }
+
+        // استرجاع الرسائل القديمة
+        if (chatHistory.length > 0) {
+            chatBox.innerHTML = ''; // تنظيف الترحيب الافتراضي
+            chatHistory.forEach(msg => {
+                addMessageToScreen(msg.text, msg.sender);
+            });
+        }
+
+        // فحص الموديل (كود الإصلاح التلقائي)
+        checkModelAvailability();
+    };
+
+    async function checkModelAvailability() {
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${API_KEY}`;
+            const response = await fetch(url);
+            const data = await response.json();
+            
+            if (data.models) {
+                const validModel = data.models.find(m => 
+                    m.supportedGenerationMethods && 
+                    m.supportedGenerationMethods.includes("generateContent") &&
+                    (m.name.includes("flash") || m.name.includes("pro"))
+                );
+                if (validModel) {
+                    currentModel = validModel.name.replace("models/", "");
+                    console.log("تم الاتصال بالموديل: " + currentModel);
+                }
+            }
+        } catch (e) {
+            console.error("فشل التحقق من الموديل");
+        }
+    }
+
+    function toggleTheme() {
+        document.body.classList.toggle('dark-mode');
+        if (document.body.classList.contains('dark-mode')) {
+            themeIcon.classList.replace('fa-moon', 'fa-sun');
+            localStorage.setItem('theme', 'dark');
+        } else {
+            themeIcon.classList.replace('fa-sun', 'fa-moon');
+            localStorage.setItem('theme', 'light');
+        }
+    }
+
+    function clearChat() {
+        if(confirm("هل أنت متأكد من مسح جميع المحادثات؟")) {
+            localStorage.removeItem('chatHistory');
+            chatHistory = [];
+            chatBox.innerHTML = '<div class="message ai-msg">تم مسح المحادثة. ابدأ من جديد! 🚀</div>';
+        }
+    }
+
+    function handleEnter(e) { if (e.key === 'Enter') sendMessage(); }
+
+    async function sendMessage() {
+        const text = userInput.value;
+        if (text.trim() === "") return;
+
+        // إضافة رسالة المستخدم وحفظها
+        addMessage(text, 'user-msg');
+        userInput.value = '';
+        
+        sendBtn.disabled = true;
+        sendBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+
+        try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${API_KEY}`;
+            
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts: [{ text: text }] }] })
+            });
+
+            const data = await response.json();
+            
+            if (data.candidates && data.candidates[0].content) {
+                const aiReply = data.candidates[0].content.parts[0].text;
+                addMessage(aiReply, 'ai-msg');
+            } else {
+                addMessage("حدث خطأ غير متوقع.", 'ai-msg');
+            }
+        } catch (error) {
+            addMessage("تأكد من الاتصال بالإنترنت.", 'ai-msg');
+        }
+
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = 'إرسال <i class="fas fa-paper-plane"></i>';
+    }
+
+    function addMessage(text, className) {
+        addMessageToScreen(text, className);
+        // حفظ في الذاكرة
+        chatHistory.push({ text: text, sender: className });
+        localStorage.setItem('chatHistory', JSON.stringify(chatHistory));
+    }
+
+    function addMessageToScreen(text, className) {
+        const div = document.createElement('div');
+        div.className = `message ${className}`;
+        // تحويل التنسيق البسيط
+        div.innerHTML = text.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+</script>
+
+</body>
+</html>
